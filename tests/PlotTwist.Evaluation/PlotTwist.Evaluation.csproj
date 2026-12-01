@@ -16,8 +16,6 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
-    <!-- Same secrets as Api and Cli, plus the judge key: dotnet user-secrets set Evaluation:Judge:ApiKey ... -->
-    <UserSecretsId>plottwist-6f1c2a4e</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

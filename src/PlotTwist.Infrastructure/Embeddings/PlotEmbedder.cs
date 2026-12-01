@@ -19,7 +19,7 @@ public sealed class PlotEmbedder(
 
     public EmbeddingModel Model { get; } = EmbeddingModel.Create(options.Model, options.Dimensions);
 
-    public string ProviderName => options.Provider.ToString();
+    public string ProviderName => "Ollama";
 
     public async Task<IReadOnlyList<DomainEmbedding>> EmbedSearchableText(
         IReadOnlyList<Movie> movies,

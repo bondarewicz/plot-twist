@@ -24,7 +24,6 @@ public sealed class EvaluationHost : IDisposable
         var builder = Host.CreateApplicationBuilder(
             new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory }
         );
-        builder.Configuration.AddUserSecrets<EvaluationHost>(optional: true);
         builder.Services.AddApplication().AddInfrastructure(builder.Configuration);
         host = builder.Build();
         host.Services.GetRequiredService<IStartupValidator>().Validate();
@@ -40,7 +39,7 @@ public sealed class EvaluationHost : IDisposable
             .ConfigureOptions(options => options.MaxOutputTokens = maxOutputTokens ?? options.MaxOutputTokens)
             .Build();
         Judge = new ChatConfiguration(judgeClient);
-        JudgeModel = $"{judge.Provider}:{judge.Model}";
+        JudgeModel = $"Ollama:{judge.Model}";
         StoragePath = Path.Combine(RepositoryRoot(), builder.Configuration["Evaluation:StoragePath"] ?? "eval-results");
     }
 

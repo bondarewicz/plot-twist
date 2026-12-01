@@ -41,22 +41,12 @@ public sealed class DatabaseOptions
     public int IndexBuildWorkers { get; set; } = 2;
 }
 
-public enum AiProvider
-{
-    Ollama,
-    OpenAI,
-}
-
 public abstract class AiModelOptions
 {
-    public AiProvider Provider { get; set; } = AiProvider.Ollama;
-
     [Required]
     public string Model { get; set; } = "";
 
     public string? Endpoint { get; set; }
-
-    public string? ApiKey { get; set; }
 }
 
 public sealed class ChatModelOptions : AiModelOptions

@@ -14,7 +14,7 @@ public sealed class AgentFrameworkMovieAssistant(
 {
     public string Model => chat.Model;
 
-    public string ProviderName => chat.Provider.ToString();
+    public string ProviderName => "Ollama";
 
     public IMovieConversation StartConversation(AssistantMode mode) =>
         new AgentFrameworkMovieConversation(chatClient, searchMovies, chat.Model, assistant, mode);

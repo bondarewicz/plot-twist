@@ -10,7 +10,6 @@ using PlotTwist.Infrastructure;
 var builder = Host.CreateApplicationBuilder(
     new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory }
 );
-builder.Configuration.AddUserSecrets<Program>(optional: true);
 builder.Services.AddApplication().AddInfrastructure(builder.Configuration);
 
 using var host = builder.Build();
