@@ -12,6 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using OpenTelemetry.Trace;
 using Persistence;
 using Persistence.Migrations;
 using PlotTwist.Application.Assistant;
@@ -19,6 +20,7 @@ using PlotTwist.Domain.Embeddings;
 using Polly;
 using Polly.Registry;
 using Sources;
+using Telemetry;
 
 public static class DependencyInjection
 {
@@ -86,11 +88,15 @@ public static class DependencyInjection
                     .GetPipeline(PlotEmbedder.ResiliencePipelineName)
             );
         });
+        services.AddLangSmithTracing(configuration);
         services.AddSingleton<IMovieAssistant>(sp =>
         {
+            // The Cli and evaluation hosts never call StartAsync, which is what normally builds the
+            // tracer provider; resolving it here starts tracing in every host that uses the assistant.
+            _ = sp.GetService<TracerProvider>();
             var chat = sp.GetRequiredService<ChatModelOptions>();
             return new AgentFrameworkMovieAssistant(
-                AiClientFactory.CreateChatClient(chat),
+                AiClientFactory.CreateChatClient(chat).WithTracing(),
                 sp.GetRequiredService<SearchMoviesHandler>(),
                 chat,
                 sp.GetRequiredService<AssistantOptions>()

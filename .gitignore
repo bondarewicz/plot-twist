@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 data/
 
 eval-results/
+
+# Local-only settings and secrets (LangSmith API key), loaded after appsettings.json
+appsettings.Local.json

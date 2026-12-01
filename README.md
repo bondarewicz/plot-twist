@@ -10,11 +10,11 @@ Dependencies point inwards: Domain ← Application ← Infrastructure, with Api 
 |---|---|
 | `src/PlotTwist.Domain` | The `Movie` aggregate (identity = its Wikipedia page), value objects and repository interfaces. No dependencies. |
 | `src/PlotTwist.Application` | Use cases (ingestion, search, compare, ask) and the ports they need |
-| `src/PlotTwist.Infrastructure` | Postgres/pgvector, migrations, the Hugging Face source, the Ollama clients and the Agent Framework assistant |
+| `src/PlotTwist.Infrastructure` | Postgres/pgvector, migrations, the Hugging Face source, the Ollama clients, the Agent Framework assistant and its LangSmith tracing |
 | `src/PlotTwist.Api` | Minimal API, OpenAPI at `/openapi/v1.json` |
 | `src/PlotTwist.Cli` | Ingestion pipeline and querying from the command line |
 | `tests/PlotTwist.UnitTests` | Domain rules and use cases with in-memory fakes |
-| `tests/PlotTwist.IntegrationTests` | Migrations, repositories and import against a throwaway pgvector Postgres (Testcontainers) |
+| `tests/PlotTwist.IntegrationTests` | Migrations, repositories, import and the assistant's trace shape against a throwaway pgvector Postgres (Testcontainers) |
 | `tests/PlotTwist.Evaluation` | Retrieval and answer quality |
 
 ## Run it
@@ -93,6 +93,34 @@ Two pgvector session settings are set in code on every connection, because they 
 - **`hnsw.iterative_scan=relaxed_order`**: without it a selective filter can return fewer rows than asked for.
 - **`hnsw.ef_search=100`**: raised recall@5 from 57% to 61%; 200 added nothing.
 
+Secrets go in `appsettings.Local.json` next to `appsettings.json`. It is gitignored, copied into each build output when it exists, and overrides `appsettings.json`.
+
+## Tracing (LangSmith)
+
+The assistant (`chat`, `POST /movies/ask` and the Answers evaluation) sends OpenTelemetry traces to [LangSmith](https://docs.langchain.com/langsmith/trace-with-opentelemetry). `search` and `compare` don't call the assistant, so they are not traced. Tracing is off until an API key is set:
+
+```json
+// appsettings.Local.json (gitignored)
+{ "LANGSMITH_API_KEY": "lsv2_..." }
+```
+
+or `export LANGSMITH_API_KEY=lsv2_...`. The other settings are at the bottom of `appsettings.json`, and environment variables of the same name override them:
+
+| Setting | Value |
+|---|---|
+| `LANGSMITH_ENDPOINT` | `https://eu.api.smith.langchain.com` (the region's API URL; `/otel/v1/traces` is added in code) |
+| `LANGSMITH_AGENT_ID` | `plottwist`, the agent registered in LangSmith |
+| `LANGSMITH_AGENT_ENVIRONMENT` | `local`; use `development`, `staging` or `production` for deployed copies |
+| `LANGSMITH_WORKSPACE_ID` | Optional; only for a key that can reach more than one workspace |
+| `LANGSMITH_PROJECT` | Only without an agent ID. LangSmith rejects it combined with the agent headers (`400`). |
+
+Set both the agent ID and the environment, or neither; startup fails if only one is set.
+
+Each question becomes one trace: an `invoke_agent` root run, a `chat` run per model call, and a `search_movies` tool run with its arguments and results. Every run in a conversation carries the same `thread_id` (UUID v7), so LangSmith groups the conversation as one thread. Look under the `plottwist` agent, environment `local`, on the EU site.
+
+**Prompts, answers and tool results are sent in full** (`EnableSensitiveData`). Leave the key unset where that is not acceptable.
+
+The Cli and the evaluation host exit right after their work. The tracer flushes when the host is disposed, so quit `chat` with an empty line rather than Ctrl+C, or the last trace may be lost.
 
 ## Development
 

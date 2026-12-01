@@ -9,5 +9,11 @@
   <!-- Api, Cli and Evaluation share one appsettings.json; see README "Configuration". -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'PlotTwist.Api' or '$(MSBuildProjectName)' == 'PlotTwist.Cli' or '$(MSBuildProjectName)' == 'PlotTwist.Evaluation'">
     <Content Include="$(MSBuildThisFileDirectory)appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content
+      Include="$(MSBuildThisFileDirectory)appsettings.Local.json"
+      Link="appsettings.Local.json"
+      CopyToOutputDirectory="PreserveNewest"
+      Condition="Exists('$(MSBuildThisFileDirectory)appsettings.Local.json')"
+    />
   </ItemGroup>
 </Project>

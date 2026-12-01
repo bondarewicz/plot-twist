@@ -24,6 +24,7 @@ public sealed class EvaluationHost : IDisposable
         var builder = Host.CreateApplicationBuilder(
             new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory }
         );
+        builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true);
         builder.Services.AddApplication().AddInfrastructure(builder.Configuration);
         host = builder.Build();
         host.Services.GetRequiredService<IStartupValidator>().Validate();

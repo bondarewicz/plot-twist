@@ -8,7 +8,9 @@ using Domain;
 using Domain.Search;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using OpenTelemetry;
 using PlotTwist.Application.Assistant;
+using Telemetry;
 
 internal sealed class AgentFrameworkMovieConversation : IMovieConversation
 {
@@ -33,13 +35,23 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
         this.model = model;
         this.options = options;
         Mode = mode;
-        agent = mode switch
-        {
-            AssistantMode.Context => CreateContextAgent(chatClient),
-            AssistantMode.Tool => CreateToolAgent(chatClient),
-            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
-        };
+        agent = (
+            mode switch
+            {
+                AssistantMode.Context => CreateContextAgent(chatClient),
+                AssistantMode.Tool => CreateToolAgent(chatClient),
+                _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
+            }
+        )
+            .AsBuilder()
+            .UseOpenTelemetry(sourceName: LangSmithTracing.SourceName, configure: a => a.EnableSensitiveData = true)
+            .Build();
     }
+
+    private readonly string threadId = Guid.CreateVersion7().ToString();
+
+    // Async-local, so it reaches every span this question creates and is gone once the call returns.
+    private void TagThread() => Baggage.SetBaggage(LangSmithTracing.ThreadIdBaggage, threadId);
 
     private AIAgent CreateContextAgent(IChatClient chatClient) =>
         chatClient
@@ -82,6 +94,7 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
             searches.Clear();
             onSearch = null;
         }
+        TagThread();
         var stopwatch = Stopwatch.StartNew();
         session ??= await agent.CreateSessionAsync(ct);
 
@@ -111,6 +124,7 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
             searches.Clear();
             this.onSearch = onSearch;
         }
+        TagThread();
         session ??= await agent.CreateSessionAsync(ct);
 
         await foreach (var update in agent.RunStreamingAsync(question, session, cancellationToken: ct))
