@@ -120,6 +120,13 @@ Each question becomes one trace: an `invoke_agent` root run, a `chat` run per mo
 
 **Prompts, answers and tool results are sent in full** (`EnableSensitiveData`). Leave the key unset where that is not acceptable.
 
+**Experiments**: `scripts/langsmith_experiment.py` sends each question in a LangSmith dataset (default `plottwist-movie-finder`, with `inputs.question` and `outputs.expected_title`/`expected_year`) to the running API, once per mode, and records each pass as an experiment to compare in LangSmith. Create the dataset by uploading `scripts/plottwist-movie-finder.jsonl` (Datasets & Experiments → New Dataset → Create from file → JSONL). Its code graders: `searched`, `expected_movie_retrieved` (did search find it), `no_invented_titles` (every cited "Title (Year)" came from a search) and `no_leaked_markup`. Graders attached to the dataset in LangSmith (`names_expected_movie`) also run on every experiment. They must be default code evaluators: advanced ones run in a LangSmith Sandbox, and without Sandboxes on the organization their build fails with `code eval prep box create: http 403`.
+
+```bash
+dotnet run --project src/PlotTwist.Api
+uv run --python 3.12 --with langsmith --with httpx scripts/langsmith_experiment.py --modes tool context
+```
+
 The Cli and the evaluation host exit right after their work. The tracer flushes when the host is disposed, so quit `chat` with an empty line rather than Ctrl+C, or the last trace may be lost.
 
 ## Development

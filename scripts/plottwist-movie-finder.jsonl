@@ -1,0 +1,5 @@
+{"inputs": {"question": "a cyborg assassin is sent back in time to kill the woman whose unborn son will lead humanity"}, "outputs": {"expected_title": "The Terminator", "expected_year": 1984}}
+{"inputs": {"question": "a gang of kids from a poor neighbourhood find an old pirate treasure map in an attic and follow it through booby-trapped tunnels while crooks chase them, from the 80s"}, "outputs": {"expected_title": "The Goonies", "expected_year": 1985}}
+{"inputs": {"question": "a hacker learns that reality is a computer simulation run by machines"}, "outputs": {"expected_title": "The Matrix", "expected_year": 1999}}
+{"inputs": {"question": "a teenager travels back in time in a car and must get his parents to fall in love"}, "outputs": {"expected_title": "Back to the Future", "expected_year": 1985}}
+{"inputs": {"question": "a giant shark terrorises a beach town and a police chief hunts it"}, "outputs": {"expected_title": "Jaws", "expected_year": 1975}}
