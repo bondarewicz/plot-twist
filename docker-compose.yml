@@ -17,7 +17,7 @@ services:
       interval: 2s
       retries: 15
 
-# Ollama runs natively, not in Docker: on macOS a container can't use the GPU (Metal), so embedding is much slower.
+# Ollama and the reranker (llama.cpp) run natively, not in Docker: on macOS a container can't use the GPU (Metal), so both are much slower.
 
 volumes:
   pgdata:

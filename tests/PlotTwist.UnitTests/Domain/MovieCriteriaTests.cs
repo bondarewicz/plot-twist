@@ -28,4 +28,23 @@ public sealed class MovieCriteriaTests
         var criteria = MovieCriteria.Create(1990, 1999, "drama");
         Assert.Equal(expected, criteria.IsSatisfiedBy(Movies.Create(year: year, genres: genre)));
     }
+
+    [Theory]
+    [InlineData("a 90s sci-fi film where astronauts are stranded", 1990)]
+    [InlineData("something from the 1980s with a talking car", 1980)]
+    [InlineData("an '00s comedy", 2000)]
+    [InlineData("a 70s western\nno, make it the 1950s", 1950)]
+    public void Reads_the_last_decade_named_as_a_release_range(string text, int from)
+    {
+        var criteria = MovieCriteria.FromDecadeIn(text);
+
+        Assert.Equal((from, from + 9), (criteria.ReleasedFrom!.Value, criteria.ReleasedTo!.Value));
+    }
+
+    [Theory]
+    [InlineData("a film about toys that come alive")]
+    [InlineData("a gangster film set in the 1920s")]
+    [InlineData("a heist with 100s of gold bars in 1995")]
+    public void Text_that_names_no_release_decade_has_no_criteria(string text) =>
+        Assert.True(MovieCriteria.FromDecadeIn(text).IsEmpty);
 }

@@ -38,6 +38,7 @@ public sealed class EvaluationHost : IDisposable
             .CreateChatClient(judge)
             .AsBuilder()
             .ConfigureOptions(options => options.MaxOutputTokens = maxOutputTokens ?? options.MaxOutputTokens)
+            .Use(inner => new StructuredJudge(inner))
             .Build();
         Judge = new ChatConfiguration(judgeClient);
         JudgeModel = $"Ollama:{judge.Model}";

@@ -14,6 +14,9 @@ using Telemetry;
 
 internal sealed class AgentFrameworkMovieConversation : IMovieConversation
 {
+    // One: enough for a follow-up, and a change of subject is only blurred for a single turn.
+    private const int RememberedQuestions = 1;
+
     private readonly SearchMoviesHandler searchMovies;
     private readonly string model;
     private readonly AssistantOptions options;
@@ -22,6 +25,7 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
     private readonly List<AssistantSearch> searches = [];
     private AgentSession? session;
     private Action<AssistantSearch>? onSearch;
+    private string asked = "";
 
     public AgentFrameworkMovieConversation(
         IChatClient chatClient,
@@ -68,6 +72,10 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
                             new TextSearchProviderOptions
                             {
                                 SearchTime = TextSearchProviderOptions.TextSearchBehavior.BeforeAIInvoke,
+                                // A follow-up ("something newer?") says nothing alone, so earlier questions are searched too; answers would pull towards movies already suggested.
+                                RecentMessageMemoryLimit = RememberedQuestions,
+                                RecentMessageRolesIncluded = [ChatRole.User],
+                                StorageInputResponseMessageFilter = _ => [],
                                 ContextPrompt = string.IsNullOrWhiteSpace(options.ContextPrompt)
                                     ? null
                                     : options.ContextPrompt,
@@ -93,6 +101,7 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
         {
             searches.Clear();
             onSearch = null;
+            asked = question;
         }
         TagThread();
         var stopwatch = Stopwatch.StartNew();
@@ -123,6 +132,7 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
         {
             searches.Clear();
             this.onSearch = onSearch;
+            asked = question;
         }
         TagThread();
         session ??= await agent.CreateSessionAsync(ct);
@@ -137,8 +147,8 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
         CancellationToken ct
     )
     {
-        var text = query.Length <= PlotDescription.MaxLength ? query : query[^PlotDescription.MaxLength..];
-        var result = await Search("assistant", PlotDescription.Create(text), MovieCriteria.None, ct);
+        // Nothing in this mode lets the model set filters, so a decade named in the latest message (the last line) is applied here.
+        var result = await Search("assistant", Clip(query), MovieCriteria.FromDecadeIn(query.Split('\n')[^1]), ct);
         return result.Matches.Select(m => new TextSearchProvider.TextSearchResult
         {
             SourceName = m.Movie.ToString(),
@@ -158,11 +168,17 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
     {
         try
         {
+            string question;
+            lock (gate)
+                question = asked;
+            // The model's query is often two or three words, too little for the reranker; the question alone
+            // fails on follow-ups ("something newer?"), so it reads both.
             var result = await Search(
                 "model",
                 PlotDescription.Create(plot),
                 MovieCriteria.Create(releasedFrom, releasedTo, genre),
-                ct
+                ct,
+                Clip($"{question} {plot}")
             );
             return result.Matches.Count == 0
                 ? "No movies matched. Try fewer filters."
@@ -179,14 +195,21 @@ internal sealed class AgentFrameworkMovieConversation : IMovieConversation
         }
     }
 
+    private static PlotDescription Clip(string text) =>
+        PlotDescription.Create(text.Length <= PlotDescription.MaxLength ? text : text[^PlotDescription.MaxLength..]);
+
     private async Task<SearchMoviesResult> Search(
         string requestedBy,
         PlotDescription plot,
         MovieCriteria criteria,
-        CancellationToken ct
+        CancellationToken ct,
+        PlotDescription? rerankAgainst = null
     )
     {
-        var result = await searchMovies.Handle(new SearchMovies(plot, criteria, options.MatchesPerSearch), ct);
+        var result = await searchMovies.Handle(
+            new SearchMovies(plot, criteria, options.MatchesPerSearch) { RerankAgainst = rerankAgainst },
+            ct
+        );
         var search = new AssistantSearch(requestedBy, result);
         Action<AssistantSearch>? callback;
         lock (gate)

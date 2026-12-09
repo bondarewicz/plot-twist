@@ -8,6 +8,7 @@ using Configuration;
 using Domain.Movies;
 using Embeddings;
 using FluentMigrator.Runner;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -17,8 +18,10 @@ using Persistence;
 using Persistence.Migrations;
 using PlotTwist.Application.Assistant;
 using PlotTwist.Domain.Embeddings;
+using PlotTwist.Domain.Search;
 using Polly;
 using Polly.Registry;
+using Reranking;
 using Sources;
 using Telemetry;
 
@@ -38,6 +41,7 @@ public static class DependencyInjection
         services.AddSingleton(sp => Options(sp).Database);
         services.AddSingleton(sp => Options(sp).Embeddings);
         services.AddSingleton(sp => Options(sp).Chat);
+        services.AddSingleton(sp => Options(sp).Reranker);
         services.AddSingleton(sp => Options(sp).Assistant);
         services.AddSingleton(sp => Options(sp).Dataset);
 
@@ -56,6 +60,8 @@ public static class DependencyInjection
             sp.GetRequiredService<PostgresMovieEmbeddingRepository>()
         );
         services.AddSingleton<IEmbeddingScan>(sp => sp.GetRequiredService<PostgresMovieEmbeddingRepository>());
+        services.AddSingleton<ISemanticSearch, PostgresSemanticSearch>();
+        services.AddSingleton<ILexicalSearch, PostgresLexicalSearch>();
         services.AddSingleton<IMovieStaging, PostgresMovieStaging>();
         services.AddSingleton<PostgresIngestionRuns>();
         services.AddSingleton<IIngestionRunLog>(sp => sp.GetRequiredService<PostgresIngestionRuns>());
@@ -88,6 +94,14 @@ public static class DependencyInjection
                     .GetPipeline(PlotEmbedder.ResiliencePipelineName)
             );
         });
+        services.AddHttpClient<IReranker, LlamaServerReranker>(
+            (sp, http) =>
+            {
+                var endpoint = sp.GetRequiredService<RerankerOptions>().Endpoint;
+                http.BaseAddress = endpoint is null ? LlamaServerReranker.DefaultEndpoint : new Uri(endpoint);
+                http.Timeout = TimeSpan.FromMinutes(1);
+            }
+        );
         services.AddLangSmithTracing(configuration);
         services.AddSingleton<IMovieAssistant>(sp =>
         {
@@ -96,7 +110,13 @@ public static class DependencyInjection
             _ = sp.GetService<TracerProvider>();
             var chat = sp.GetRequiredService<ChatModelOptions>();
             return new AgentFrameworkMovieAssistant(
-                AiClientFactory.CreateChatClient(chat).WithTracing(),
+                // Thinking is off: qwen3.6 sometimes circles over which movie to pick for minutes, past the HTTP timeout.
+                AiClientFactory
+                    .CreateChatClient(chat)
+                    .AsBuilder()
+                    .ConfigureOptions(o => o.Reasoning ??= new() { Effort = ReasoningEffort.None })
+                    .Build()
+                    .WithTracing(),
                 sp.GetRequiredService<SearchMoviesHandler>(),
                 chat,
                 sp.GetRequiredService<AssistantOptions>()

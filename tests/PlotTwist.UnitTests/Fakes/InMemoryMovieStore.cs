@@ -7,13 +7,20 @@ using PlotTwist.Domain.Embeddings;
 using PlotTwist.Domain.Movies;
 using PlotTwist.Domain.Search;
 
-internal sealed class InMemoryMovieStore : IMovieRepository, IMovieEmbeddingRepository, IEmbeddingScan
+internal sealed class InMemoryMovieStore
+    : IMovieRepository,
+        IMovieEmbeddingRepository,
+        IEmbeddingScan,
+        ISemanticSearch,
+        ILexicalSearch
 {
     private readonly Lock gate = new();
     private readonly Dictionary<MovieId, Movie> movies = [];
     private readonly Dictionary<(MovieId, string), MovieEmbedding> embeddings = [];
 
     public MovieCriteria? LastCriteria { get; private set; }
+
+    public MovieCriteria? LastLexicalCriteria { get; private set; }
 
     public int SaveCalls { get; private set; }
 
@@ -72,7 +79,7 @@ internal sealed class InMemoryMovieStore : IMovieRepository, IMovieEmbeddingRepo
             return Task.FromResult(embeddings.Keys.Count(k => k.Item2 == model.Name));
     }
 
-    public Task<IReadOnlyList<MovieMatch>> FindSimilar(
+    public Task<IReadOnlyList<SemanticMatch>> Search(
         Embedding plot,
         EmbeddingModel model,
         MovieCriteria criteria,
@@ -83,13 +90,36 @@ internal sealed class InMemoryMovieStore : IMovieRepository, IMovieEmbeddingRepo
         lock (gate)
         {
             LastCriteria = criteria;
-            IReadOnlyList<MovieMatch> matches = embeddings
+            IReadOnlyList<SemanticMatch> matches = embeddings
                 .Values.Where(e => e.Model == model && criteria.IsSatisfiedBy(movies[e.MovieId]))
-                .Select(e => new MovieMatch(
+                .Select(e => new SemanticMatch(
                     movies[e.MovieId],
                     TensorPrimitives.CosineSimilarity(plot.Values.Span, e.Vector.Values.Span)
                 ))
                 .OrderByDescending(m => m.Similarity)
+                .Take(top)
+                .ToList();
+            return Task.FromResult(matches);
+        }
+    }
+
+    // Any shared word counts, as in the real full-text search.
+    public Task<IReadOnlyList<Movie>> Search(
+        PlotDescription plot,
+        MovieCriteria criteria,
+        int top,
+        CancellationToken ct = default
+    )
+    {
+        lock (gate)
+        {
+            LastLexicalCriteria = criteria;
+            var words = plot.Value.Split(' ');
+            IReadOnlyList<Movie> matches = movies
+                .Values.Where(m =>
+                    criteria.IsSatisfiedBy(m)
+                    && words.Any(w => $"{m.Title} {m.PlotSummary}".Contains(w, StringComparison.OrdinalIgnoreCase))
+                )
                 .Take(top)
                 .ToList();
             return Task.FromResult(matches);

@@ -16,12 +16,14 @@ public static class MovieEndpoints
 
         movies
             .MapPost("/search", Search)
-            .WithSummary("Semantic search over plot summaries, with optional year and genre filters.");
+            .WithSummary(
+                "Hybrid search over plot summaries (semantic + lexical, reranked), with optional year and genre filters."
+            );
 
         movies
             .MapPost("/search/compare", Compare)
             .WithSummary(
-                "The same search done brute force in memory, with the pgvector index, and with index + filters."
+                "The same semantic search done brute force in memory, with the pgvector index, and with index + filters."
             );
 
         movies
@@ -65,7 +67,7 @@ public static class MovieEndpoints
                         s.Strategy,
                         Math.Round(s.Elapsed.TotalMilliseconds, 1),
                         s.Notes,
-                        s.Matches.ToMatchedMovies()
+                        s.Matches.ToSimilarMovies()
                     ))
                     .ToList()
             )

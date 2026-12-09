@@ -1,8 +1,9 @@
 namespace PlotTwist.Domain.Search;
 
+using System.Text.RegularExpressions;
 using Movies;
 
-public sealed record MovieCriteria
+public sealed partial record MovieCriteria
 {
     public static readonly MovieCriteria None = new(null, null, null);
 
@@ -30,6 +31,22 @@ public sealed record MovieCriteria
 
         return new MovieCriteria(from, to, string.IsNullOrWhiteSpace(genre) ? null : Genre.Create(genre));
     }
+
+    // The last decade a person names ("a 90s sci-fi film", "from the 1980s") as a release-year range.
+    // shortcut: decades only, and "set in the 1920s" is read as the story's setting, not the release; let a model extract criteria if more is needed.
+    public static MovieCriteria FromDecadeIn(string text)
+    {
+        var decade = Decade().Matches(text).LastOrDefault(m => !m.Groups["setting"].Success);
+        if (decade is null)
+            return None;
+
+        var digits = decade.Groups["decade"].Value;
+        var from = digits.Length == 4 ? int.Parse(digits) : (digits[0] >= '2' ? 1900 : 2000) + int.Parse(digits);
+        return Create(from, from + 9);
+    }
+
+    [GeneratedRegex(@"(?<setting>\bset\s+(?:in|during)\s+(?:the\s+)?)?(?<![\w])'?(?<decade>(?:19|20)?\d0)'?s\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Decade();
 
     public bool IsSatisfiedBy(Movie movie) =>
         (ReleasedFrom is null || movie.ReleaseYear.Value >= ReleasedFrom.Value)

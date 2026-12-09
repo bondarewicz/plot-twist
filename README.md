@@ -1,6 +1,6 @@
 # PlotTwist
 
-*"What's that movie where…?"* A local RAG demo in .NET 10: semantic search over about 35,000 Wikipedia movie plots (via Hugging Face), with **pgvector** for storage and filtering, **Microsoft.Extensions.AI** over local **Ollama** models, the **[Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/overview/?pivots=programming-language-csharp)** for the assistant, and **Microsoft.Extensions.AI.Evaluation** to measure retrieval and answer quality.
+*"What's that movie where…?"* A local RAG demo in .NET 10: hybrid search (semantic + lexical, fused by reciprocal rank, then reranked) over about 35,000 Wikipedia movie plots (via Hugging Face), with **pgvector** for storage and filtering, **Microsoft.Extensions.AI** over local **Ollama** models, the **[Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/overview/?pivots=programming-language-csharp)** for the assistant, and **Microsoft.Extensions.AI.Evaluation** to measure retrieval and answer quality.
 
 ## Solution layout
 
@@ -19,12 +19,15 @@ Dependencies point inwards: Domain ← Application ← Infrastructure, with Api 
 
 ## Run it
 
-You need the .NET 10 SDK, Docker, and [Ollama](https://ollama.com) running natively (on macOS, Ollama in Docker can't use the GPU).
+You need the .NET 10 SDK, Docker, and two model servers running natively (on macOS, a container can't use the GPU): [Ollama](https://ollama.com) for embeddings and chat, and [llama.cpp](https://github.com/ggml-org/llama.cpp) (`brew install llama.cpp`) for the reranker, because Ollama has no rerank endpoint.
 
 ```bash
 ollama pull nomic-embed-text            # embeddings (768 dims)
 ollama pull qwen3.6                     # chat; any model with tool calling works
 docker compose up -d --wait             # pgvector on localhost:5434
+
+# Reranker on localhost:8081; leave it running in its own terminal (first start downloads ~0.6 GB)
+llama-server -hf gpustack/bge-reranker-v2-m3-GGUF:Q8_0 --reranking --port 8081
 
 dotnet run --project src/PlotTwist.Cli -- ingest               # ~8 min on Apple silicon
 dotnet run --project src/PlotTwist.Cli -- ingest --limit 5000  # or a quicker subset
@@ -41,9 +44,31 @@ POST /movies/search
 { "plot": "kids find an old treasure map and hunt for a pirate's hidden treasure while criminals chase them", "releasedFrom": 1980, "releasedTo": 1989, "genre": "adventure", "top": 3 }
 ```
 
-returns the matches (*The Goonies (1985)* first) with similarity scores, plus metadata: the embedding model, a confidence verdict and timings.
+returns the matches (*The Goonies (1985)* first) with a 0..1 relevance score and the rank each search gave the movie, plus metadata: the models, a confidence verdict and per-stage timings.
 
-- `POST /movies/search/compare` runs the same query three ways: brute force in memory, the HNSW index, and index + `WHERE`. Only the filtered search finds *The Matrix* for "a hacker discovers that the world he lives in is a computer simulation" in 1990s science fiction.
+Every search runs the same pipeline (`SearchMoviesHandler`):
+
+```mermaid
+flowchart LR
+    Q([Query]) --> S["Semantic search<br/>embedding + pgvector"]
+    Q --> L["Lexical search<br/>Postgres full-text"]
+    S -->|top 50| F["Reciprocal rank fusion"]
+    L -->|top 50| F
+    F -->|50 candidates| R["Reranker<br/>bge-reranker-v2-m3"]
+    R -->|best matches| C([Best context])
+    C --> M["LLM<br/>the assistant, on /movies/ask and chat"]
+```
+
+`search` and `POST /movies/search` stop at the best matches; the assistant hands them to the chat model. In tool mode the chat model writes the search query, which is often only two or three words, so the reranker reads the user's question together with that query.
+
+| Stage | What it does | Where |
+|---|---|---|
+| Semantic search | 50 nearest plots by embedding cosine similarity (pgvector HNSW) | `ISemanticSearch` → `PostgresSemanticSearch` |
+| Lexical search | 50 best full-text matches on title + summary; finds names and rare words | `ILexicalSearch` → `PostgresLexicalSearch` |
+| Fusion | Merges the two rankings by position | `ReciprocalRankFusion` |
+| Reranker | A cross-encoder reads the 50 fused candidates and sets the final order | `IReranker` → `LlamaServerReranker` |
+
+- `POST /movies/search/compare` runs the semantic search alone three ways: brute force in memory, the HNSW index, and index + `WHERE`. Only the filtered search finds *The Matrix* for "a hacker discovers that the world he lives in is a computer simulation" in 1990s science fiction.
 - `POST /movies/ask` takes `{ "question": "…", "mode": "tool" | "context" }` and returns the assistant's answer, the searches it ran, citations, token usage and timing.
 - `GET /movies/stats` returns how many movies are indexed and which models are configured.
 - Broken domain rules (empty plot, year range the wrong way round) return `400` ProblemDetails.
@@ -55,6 +80,13 @@ dotnet run --project src/PlotTwist.Cli -- search "kids find an old treasure map�
 dotnet run --project src/PlotTwist.Cli -- compare "a hacker discovers…" --released-from 1990 --released-to 1999 --genre "science fiction"
 dotnet run --project src/PlotTwist.Cli -- chat --mode tool      # or --mode context
 ```
+
+The assistant has two modes:
+
+- **tool**: the chat model calls `search_movies` itself, writes the query and sets the year and genre filters. It searches again on every follow-up.
+- **context**: every message is searched before the model sees it. The search also reads the previous question, so a follow-up keeps its subject, and a decade named in the latest message ("a 90s film") becomes a release-year filter. Genres are not filtered in this mode.
+
+The chat model runs with thinking off. With it on, `qwen3.6` sometimes went round in circles choosing between movies for minutes, past the 100-second HTTP timeout.
 
 ## Data pipeline
 
@@ -83,6 +115,7 @@ Models and prompts live in the `PlotTwist` section of the repo-root `appsettings
 | `Database` | Connection string and HNSW build settings |
 | `Embeddings` | Ollama `Model` and `Endpoint`, `Dimensions`, query/document prefixes, batch size and concurrency |
 | `Chat` | Ollama `Model` and `Endpoint` |
+| `Reranker` | llama.cpp server `Endpoint`; `Model` is a label, the model itself is chosen by the `llama-server` command |
 | `Assistant` | Prompts, matches per search, and the search tool's description |
 | `Dataset` | Hugging Face repository, pinned revision, file and sha256. CLI only. |
 
@@ -139,13 +172,13 @@ dotnet test --project tests/PlotTwist.UnitTests            # no infrastructure
 dotnet test --project tests/PlotTwist.IntegrationTests     # needs Docker
 
 # Need the ingested database and the configured models
-dotnet test --project tests/PlotTwist.Evaluation -- --filter-trait "Category=Retrieval"   # deterministic, seconds
+dotnet test --project tests/PlotTwist.Evaluation -- --filter-trait "Category=Retrieval"   # deterministic, ~2 min
 dotnet test --project tests/PlotTwist.Evaluation -- --filter-trait "Category=Answers"     # chat + judge model, minutes
 dotnet aieval report --path eval-results --output eval-report.html
 ```
 
-- **Retrieval**: 23 well-known movies described without their names. The build gates on aggregate recall@5, a ratchet: raise it, never lower it. Baseline with nomic-embed-text: recall@1 35%, recall@5 61%, MRR 0.46. Most misses are the embedding model's semantics.
-- **Answers**: checks that every cited "Title (Year)" came from a search, plus LLM-as-judge groundedness and relevance (judge under `Evaluation:Judge`; use a stronger model than the one judged). Unscored judgements are skips, not failures. Thinking models make poor judges.
+- **Retrieval**: 23 well-known movies described without their names, plus 16 asked for by character or place name. The build gates on aggregate recall@5, a ratchet: raise it, never lower it. Baseline with nomic-embed-text + bge-reranker-v2-m3: recall@1 62%, recall@5 85%, MRR 0.71 (semantic search alone scored recall@5 62% on the same cases). Fusion without the reranker scored below semantic search alone, so keep the two together.
+- **Answers**: checks that every cited "Title (Year)" came from a search, plus LLM-as-judge groundedness and relevance (judge under `Evaluation:Judge`; use a stronger model than the one judged). The judge is made to answer in a fixed JSON shape (`StructuredJudge`), because local models drift from the tags the evaluators parse; a verdict cut off before its score is a skip, not a failure. Thinking models make poor judges.
 
 ## Dataset
 

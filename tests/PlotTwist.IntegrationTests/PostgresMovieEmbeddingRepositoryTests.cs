@@ -33,45 +33,6 @@ public sealed class PostgresMovieEmbeddingRepositoryTests(PostgresFixture postgr
     }
 
     [Fact]
-    public async Task Results_are_ordered_by_cosine_similarity()
-    {
-        var far = Movie("Far");
-        var close = Movie("Close");
-        var exact = Movie("Exact");
-        await movies.Upsert([far, close, exact], Ct);
-        await embeddings.Save(
-            [Embedding(far, Small, 0, 1, 0), Embedding(close, Small, 1, 0.1f, 0), Embedding(exact, Small, 1, 0, 0)],
-            Ct
-        );
-
-        var matches = await embeddings.FindSimilar(new Embedding([1f, 0f, 0f]), Small, MovieCriteria.None, 10, Ct);
-
-        Assert.Equal(["Exact", "Close", "Far"], matches.Select(m => m.Movie.Title));
-        Assert.Equal(1.0, matches[0].Similarity, precision: 5);
-    }
-
-    [Fact]
-    public async Task Criteria_filter_in_the_database_by_year_range_and_genre()
-    {
-        Domain.Movies.Movie[] all =
-        [
-            Movie("Nineties drama", 1995, "drama"),
-            Movie("Nineties romcom", 1996, "rom-com"),
-            Movie("Eighties drama", 1985, "crime drama"),
-            Movie("Recent drama", 2015, "drama"),
-        ];
-        await movies.Upsert(all, Ct);
-        await embeddings.Save(all.Select(m => Embedding(m, Small, 1, 0, 0)).ToList(), Ct);
-
-        Assert.Equal(["Nineties drama"], await Titles(MovieCriteria.Create(1990, 1999, "drama")));
-        Assert.Equal(["Nineties romcom"], await Titles(MovieCriteria.Create(1990, 1999, "comedy")));
-        Assert.Equal(
-            ["Eighties drama", "Nineties drama"],
-            await Titles(MovieCriteria.Create(releasedTo: 1999, genre: "drama"))
-        );
-    }
-
-    [Fact]
     public async Task Models_with_different_dimensions_live_side_by_side()
     {
         var alien = Movie("Alien");
@@ -82,7 +43,15 @@ public sealed class PostgresMovieEmbeddingRepositoryTests(PostgresFixture postgr
         await index.Build(Large, rebuild: false, Ct);
 
         Assert.Equal((1, 1), (await embeddings.Count(Small, Ct), await embeddings.Count(Large, Ct)));
-        Assert.Single(await embeddings.FindSimilar(new Embedding([0f, 0f, 0f, 1f]), Large, MovieCriteria.None, 5, Ct));
+        Assert.Single(
+            await new PostgresSemanticSearch(postgres.DataSource).Search(
+                new Embedding([0f, 0f, 0f, 1f]),
+                Large,
+                MovieCriteria.None,
+                5,
+                Ct
+            )
+        );
     }
 
     [Fact]
@@ -126,9 +95,4 @@ public sealed class PostgresMovieEmbeddingRepositoryTests(PostgresFixture postgr
         Assert.Equal("Alien", movie.Title);
         Assert.Equal([1f, 2f, 3f], vector.Values.ToArray());
     }
-
-    private async Task<IEnumerable<string>> Titles(MovieCriteria criteria) =>
-        (await embeddings.FindSimilar(new Embedding([1f, 0f, 0f]), Small, criteria, 10, Ct))
-            .Select(m => m.Movie.Title)
-            .Order();
 }

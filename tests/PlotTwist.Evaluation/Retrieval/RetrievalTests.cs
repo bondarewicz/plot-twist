@@ -13,7 +13,7 @@ public sealed class RetrievalTests(EvaluationHost host)
     private const int Depth = 10;
 
     // Ratchet: set to the current baseline, raise it when retrieval improves, never lower it to make a change pass.
-    private const double MinimumRecallAt5 = 0.60;
+    private const double MinimumRecallAt5 = 0.84;
 
     [Fact]
     public async Task Retrieval_meets_the_quality_gate()

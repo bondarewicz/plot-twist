@@ -65,14 +65,14 @@ public sealed class MovieTests
     [Fact]
     public void Ambiguous_when_the_runner_up_is_within_the_margin()
     {
-        MovieMatch[] matches = [new(Movies.Create(), 0.80), new(Movies.Create(), 0.79)];
+        MovieMatch[] matches = [new(Movies.Create(), 0.80, 1, null), new(Movies.Create(), 0.79, 2, null)];
         Assert.True(MatchConfidence.IsAmbiguous(matches));
     }
 
     [Fact]
     public void Not_ambiguous_when_the_best_match_stands_out()
     {
-        MovieMatch[] matches = [new(Movies.Create(), 0.80), new(Movies.Create(), 0.70)];
+        MovieMatch[] matches = [new(Movies.Create(), 0.80, 1, null), new(Movies.Create(), 0.70, 2, null)];
         Assert.False(MatchConfidence.IsAmbiguous(matches));
     }
 }

@@ -8,5 +8,5 @@ public static class MatchConfidence
         matches.Count >= 2 && Margin(matches) < AmbiguousMargin;
 
     public static double? Margin(IReadOnlyList<MovieMatch> matches) =>
-        matches.Count >= 2 ? matches[0].Similarity - matches[1].Similarity : null;
+        matches.Count >= 2 ? matches[0].Relevance - matches[1].Relevance : null;
 }

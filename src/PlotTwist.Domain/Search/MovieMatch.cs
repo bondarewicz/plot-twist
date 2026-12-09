@@ -2,4 +2,5 @@ namespace PlotTwist.Domain.Search;
 
 using Movies;
 
-public sealed record MovieMatch(Movie Movie, double Similarity);
+// Relevance is the reranker's 0..1 score; the ranks say which search found the movie (null: that search missed it).
+public sealed record MovieMatch(Movie Movie, double Relevance, int? SemanticRank, int? LexicalRank);

@@ -102,5 +102,22 @@ public static class RetrievalCases
             2017,
             MovieCriteria.Create(genre: "horror")
         ),
+        // Asked by character or place name: semantic search alone misses these, lexical search finds them.
+        new("name-keyser-soze", "the movie with Keyser Soze", "The Usual Suspects", 1995),
+        new("name-tyler-durden", "the one where Tyler Durden starts a club", "Fight Club", 1999),
+        new("name-ripley-nostromo", "Ripley and the crew of the Nostromo", "Alien", 1979),
+        new("name-mcclane-nakatomi", "John McClane at Nakatomi", "Die Hard", 1988),
+        new("name-corleone", "Vito Corleone and his son Michael", "The Godfather", 1972),
+        new("name-lieutenant-dan", "Lieutenant Dan and Bubba and the shrimp boat", "Forrest Gump", 1994),
+        new("name-inigo-montoya", "Inigo Montoya and Westley and Buttercup", "The Princess Bride", 1987),
+        new("name-overlook-hotel", "Jack Torrance at the Overlook Hotel", "The Shining", 1980),
+        new("name-punxsutawney", "Phil Connors in Punxsutawney", "Groundhog Day", 1993),
+        new("name-andy-dufresne", "Andy Dufresne and Red", "The Shawshank Redemption", 1994),
+        new("name-doc-brown", "Marty McFly and Doc Brown and the DeLorean", "Back to the Future", 1985),
+        new("name-clarice", "Clarice Starling and Hannibal Lecter and Buffalo Bill", "The Silence of the Lambs", 1991),
+        new("name-mark-watney", "Mark Watney and the Ares crew", "The Martian", 2015),
+        new("name-deckard", "Deckard hunting replicants", "Blade Runner", 1982),
+        new("name-the-dude", "The Dude and Walter and a stolen rug", "The Big Lebowski", 1998),
+        new("name-rick-ilsa", "Rick Blaine and Ilsa and letters of transit", "Casablanca", 1942),
     ];
 }

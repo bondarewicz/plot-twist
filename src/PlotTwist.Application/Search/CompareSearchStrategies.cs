@@ -8,7 +8,12 @@ public sealed record CompareSearchStrategies(
     int Top = SearchMovies.DefaultTop
 );
 
-public sealed record StrategyResult(string Strategy, IReadOnlyList<MovieMatch> Matches, TimeSpan Elapsed, string Notes);
+public sealed record StrategyResult(
+    string Strategy,
+    IReadOnlyList<SemanticMatch> Matches,
+    TimeSpan Elapsed,
+    string Notes
+);
 
 public sealed record SearchComparison(
     PlotDescription Plot,

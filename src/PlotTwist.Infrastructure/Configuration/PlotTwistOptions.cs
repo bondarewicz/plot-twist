@@ -17,6 +17,9 @@ public sealed class PlotTwistOptions
     public ChatModelOptions Chat { get; set; } = new();
 
     [ValidateObjectMembers]
+    public RerankerOptions Reranker { get; set; } = new();
+
+    [ValidateObjectMembers]
     public AssistantOptions Assistant { get; set; } = new();
 
     public DatasetOptions Dataset { get; set; } = new();
@@ -70,6 +73,11 @@ public sealed class EmbeddingOptions : AiModelOptions
 
     [Range(1, 32)]
     public int MaxConcurrency { get; set; } = 1;
+}
+
+public sealed class RerankerOptions : AiModelOptions
+{
+    public const string Section = "Reranker";
 }
 
 public sealed class AssistantOptions

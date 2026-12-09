@@ -35,6 +35,21 @@ public sealed record MatchedMovie(
     string Director,
     string PlotSummary,
     string? WikipediaUrl,
+    double Relevance,
+    int? SemanticRank,
+    int? LexicalRank
+);
+
+public sealed record SimilarMovie(
+    int Rank,
+    Guid Id,
+    string Title,
+    int ReleaseYear,
+    IReadOnlyList<string> Genres,
+    IReadOnlyList<string> Origins,
+    string Director,
+    string PlotSummary,
+    string? WikipediaUrl,
     double Similarity
 );
 
@@ -42,15 +57,15 @@ public sealed record SearchDiagnostics(
     int MatchCount,
     string EmbeddingModel,
     int Dimensions,
-    string SimilarityMetric,
-    string IndexKind,
+    string Retrieval,
+    string Reranker,
     Confidence Confidence,
     Timings Timings
 );
 
-public sealed record Confidence(double? TopSimilarity, double? Margin, bool Ambiguous, string Interpretation);
+public sealed record Confidence(double? TopRelevance, double? Margin, bool Ambiguous, string Interpretation);
 
-public sealed record Timings(double EmbeddingMs, double SearchMs, double TotalMs);
+public sealed record Timings(double EmbeddingMs, double SemanticMs, double LexicalMs, double RerankMs, double TotalMs);
 
 public sealed record CompareResponse(SearchQuery Query, IReadOnlyList<ComparisonStrategy> Strategies);
 
@@ -58,7 +73,7 @@ public sealed record ComparisonStrategy(
     string Strategy,
     double ElapsedMs,
     string Notes,
-    IReadOnlyList<MatchedMovie> Matches
+    IReadOnlyList<SimilarMovie> Matches
 );
 
 public sealed record AskResponse(
@@ -72,14 +87,14 @@ public sealed record AskResponse(
     double ElapsedMs
 );
 
-public sealed record CitedMovie(string Title, int ReleaseYear, string? WikipediaUrl, double Similarity);
+public sealed record CitedMovie(string Title, int ReleaseYear, string? WikipediaUrl, double Relevance);
 
 public sealed record AssistantSearchSummary(
     string RequestedBy,
     string Plot,
     SearchCriteria Criteria,
     int MatchCount,
-    double? TopSimilarity,
+    double? TopRelevance,
     Timings Timings
 );
 
@@ -104,8 +119,8 @@ internal static class MovieContractMapping
                 result.Matches.Count,
                 result.Metadata.EmbeddingModelName,
                 result.Metadata.Dimensions,
-                "cosine",
-                "hnsw",
+                "semantic (cosine, hnsw) + lexical (full-text), fused by reciprocal rank",
+                result.Metadata.RerankerModelName,
                 result.Matches.ToConfidence(),
                 result.Metadata.ToTimings()
             )
@@ -119,6 +134,27 @@ internal static class MovieContractMapping
             .Select(
                 (m, i) =>
                     new MatchedMovie(
+                        i + 1,
+                        m.Movie.Id.Value,
+                        m.Movie.Title,
+                        m.Movie.ReleaseYear.Value,
+                        m.Movie.Genres.Select(g => g.Value).ToList(),
+                        m.Movie.Origins,
+                        m.Movie.Director,
+                        m.Movie.PlotSummary,
+                        m.Movie.WikipediaPage.Url.ToString(),
+                        Math.Round(m.Relevance, 4),
+                        m.SemanticRank,
+                        m.LexicalRank
+                    )
+            )
+            .ToList();
+
+    public static IReadOnlyList<SimilarMovie> ToSimilarMovies(this IReadOnlyList<SemanticMatch> matches) =>
+        matches
+            .Select(
+                (m, i) =>
+                    new SimilarMovie(
                         i + 1,
                         m.Movie.Id.Value,
                         m.Movie.Title,
@@ -143,12 +179,12 @@ internal static class MovieContractMapping
             1 => "Only one movie matched the criteria.",
             _ when ambiguous => string.Create(
                 CultureInfo.InvariantCulture,
-                $"Ambiguous: the top two results are within {MatchConfidence.AmbiguousMargin} similarity of each other. Add detail or criteria."
+                $"Ambiguous: the top two results are within {MatchConfidence.AmbiguousMargin} relevance of each other. Add detail or criteria."
             ),
             _ => "The top result stands out from the rest.",
         };
         return new Confidence(
-            matches.Count > 0 ? Math.Round(matches[0].Similarity, 4) : null,
+            matches.Count > 0 ? Math.Round(matches[0].Relevance, 4) : null,
             margin is { } m ? Math.Round(m, 4) : null,
             ambiguous,
             interpretation
@@ -158,7 +194,9 @@ internal static class MovieContractMapping
     public static Timings ToTimings(this SearchMetadata metadata) =>
         new(
             Math.Round(metadata.EmbeddingTime.TotalMilliseconds, 1),
-            Math.Round(metadata.SearchTime.TotalMilliseconds, 1),
+            Math.Round(metadata.SemanticTime.TotalMilliseconds, 1),
+            Math.Round(metadata.LexicalTime.TotalMilliseconds, 1),
+            Math.Round(metadata.RerankTime.TotalMilliseconds, 1),
             Math.Round(metadata.TotalTime.TotalMilliseconds, 1)
         );
 
@@ -178,13 +216,13 @@ internal static class MovieContractMapping
         searches
             .SelectMany(s => s.Result.Matches)
             .GroupBy(m => m.Movie.Id)
-            .Select(g => g.MaxBy(m => m.Similarity)!)
-            .OrderByDescending(m => m.Similarity)
+            .Select(g => g.MaxBy(m => m.Relevance)!)
+            .OrderByDescending(m => m.Relevance)
             .Select(m => new CitedMovie(
                 m.Movie.Title,
                 m.Movie.ReleaseYear.Value,
                 m.Movie.WikipediaPage.Url.ToString(),
-                Math.Round(m.Similarity, 4)
+                Math.Round(m.Relevance, 4)
             ))
             .ToList();
 
@@ -195,7 +233,7 @@ internal static class MovieContractMapping
                 s.Result.Plot.Value,
                 s.Result.Criteria.ToSearchCriteria(),
                 s.Result.Matches.Count,
-                s.Result.Matches.Count > 0 ? Math.Round(s.Result.Matches[0].Similarity, 4) : null,
+                s.Result.Matches.Count > 0 ? Math.Round(s.Result.Matches[0].Relevance, 4) : null,
                 s.Result.Metadata.ToTimings()
             ))
             .ToList();

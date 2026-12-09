@@ -56,7 +56,12 @@ public sealed class LangSmithTracingTests(PostgresFixture postgres) : IAsyncLife
             _ = provider.GetRequiredService<TracerProvider>();
             var conversation = new AgentFrameworkMovieConversation(
                 new ScriptedModel().WithTracing(),
-                new SearchMoviesHandler(new FixedEmbedder(), new PostgresMovieEmbeddingRepository(postgres.DataSource)),
+                new SearchMoviesHandler(
+                    new FixedEmbedder(),
+                    new PostgresSemanticSearch(postgres.DataSource),
+                    new PostgresLexicalSearch(postgres.DataSource),
+                    new InOrderReranker()
+                ),
                 "scripted",
                 Assistant,
                 AssistantMode.Tool
@@ -186,5 +191,16 @@ public sealed class LangSmithTracingTests(PostgresFixture postgres) : IAsyncLife
 
         public Task<PlotEmbedding> EmbedPlotDescription(PlotDescription plot, CancellationToken ct = default) =>
             Task.FromResult(new PlotEmbedding([1f, 0f, 0f]));
+    }
+
+    private sealed class InOrderReranker : IReranker
+    {
+        public string Model => "test";
+
+        public Task<IReadOnlyList<double>> Score(
+            PlotDescription plot,
+            IReadOnlyList<Movie> movies,
+            CancellationToken ct = default
+        ) => Task.FromResult<IReadOnlyList<double>>(movies.Select((_, i) => 1.0 / (i + 2)).ToList());
     }
 }

@@ -10,7 +10,7 @@ using PlotTwist.Domain.Search;
 
 public sealed class CompareSearchStrategiesHandler(
     IPlotEmbedder embedder,
-    IMovieEmbeddingRepository embeddings,
+    ISemanticSearch semanticSearch,
     IEmbeddingScan scan
 )
 {
@@ -56,7 +56,7 @@ public sealed class CompareSearchStrategiesHandler(
         var loaded = stopwatch.Elapsed;
 
         stopwatch.Restart();
-        var matches = all.Select(m => new MovieMatch(
+        var matches = all.Select(m => new SemanticMatch(
                 m.Movie,
                 TensorPrimitives.CosineSimilarity(embedding.Values.Span, m.Vector.Values.Span)
             ))
@@ -85,7 +85,7 @@ public sealed class CompareSearchStrategiesHandler(
     )
     {
         var stopwatch = Stopwatch.StartNew();
-        var matches = await embeddings.FindSimilar(embedding, embedder.Model, criteria, top, ct);
+        var matches = await semanticSearch.Search(embedding, embedder.Model, criteria, top, ct);
         return new StrategyResult(strategy, matches, stopwatch.Elapsed, notes);
     }
 }

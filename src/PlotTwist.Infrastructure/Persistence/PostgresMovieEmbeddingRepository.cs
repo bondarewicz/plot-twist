@@ -1,12 +1,9 @@
 namespace PlotTwist.Infrastructure.Persistence;
 
-using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text;
 using Application.Abstractions;
 using Dapper;
 using Domain.Movies;
-using Domain.Search;
 using Npgsql;
 using NpgsqlTypes;
 using Pgvector;
@@ -96,60 +93,6 @@ public sealed class PostgresMovieEmbeddingRepository(NpgsqlDataSource dataSource
         );
     }
 
-    // ORDER BY must match the partial index's expression exactly (see PostgresVectorIndex) or Postgres seq-scans.
-    public async Task<IReadOnlyList<MovieMatch>> FindSimilar(
-        DomainEmbedding plot,
-        EmbeddingModel model,
-        MovieCriteria criteria,
-        int top,
-        CancellationToken ct = default
-    )
-    {
-        var sql = new StringBuilder(
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"""
-                SELECT {MovieRow.Columns}, 1 - ((e.embedding::vector({model.Dimensions})) <=> @Query::vector({model.Dimensions})) AS similarity
-                FROM movie_embeddings e
-                JOIN movies m ON m.id = e.movie_id
-                WHERE e.model = @Model
-                """
-            )
-        );
-        if (criteria.ReleasedFrom is not null)
-            sql.Append(" AND m.release_year >= @From");
-        if (criteria.ReleasedTo is not null)
-            sql.Append(" AND m.release_year <= @To");
-        if (criteria.Genre is not null)
-            sql.Append(" AND m.genres @> ARRAY[@Genre]");
-        sql.Append(
-            CultureInfo.InvariantCulture,
-            $"""
-
-            ORDER BY (e.embedding::vector({model.Dimensions})) <=> @Query::vector({model.Dimensions})
-            LIMIT @Top
-            """
-        );
-
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-        var rows = await connection.QueryAsync<SimilarRow>(
-            new CommandDefinition(
-                sql.ToString(),
-                new
-                {
-                    Query = new Vector(plot.Values),
-                    Model = model.Name,
-                    From = criteria.ReleasedFrom?.Value,
-                    To = criteria.ReleasedTo?.Value,
-                    Genre = criteria.Genre?.Value,
-                    Top = top,
-                },
-                cancellationToken: ct
-            )
-        );
-        return rows.Select(r => new MovieMatch(r.ToDomain(), r.Similarity)).ToList();
-    }
-
     public async IAsyncEnumerable<EmbeddedMovie> Scan(
         EmbeddingModel model,
         [EnumeratorCancellation] CancellationToken ct = default
@@ -163,11 +106,6 @@ public sealed class PostgresMovieEmbeddingRepository(NpgsqlDataSource dataSource
         );
         await foreach (var row in rows.WithCancellation(ct))
             yield return new EmbeddedMovie(row.ToDomain(), new DomainEmbedding(row.Embedding.Memory.Span));
-    }
-
-    private sealed class SimilarRow : MovieRow
-    {
-        public double Similarity { get; init; }
     }
 
     private sealed class EmbeddedRow : MovieRow
