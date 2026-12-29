@@ -61,7 +61,7 @@ public sealed class EmbeddingOptions : AiModelOptions
 {
     public const string Section = "Embeddings";
 
-    [Range(1, 16000)]
+    [Range(1, 2000)] // pgvector HNSW cannot index a vector column wider than 2,000 dimensions.
     public int Dimensions { get; set; }
 
     public string DocumentPrefix { get; set; } = "";
