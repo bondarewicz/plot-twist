@@ -4,7 +4,7 @@ using Abstractions;
 
 public sealed class VerifyIngestionHandler(IPlotEmbedder embedder, IIngestionReport report, IVectorIndex index)
 {
-    public const double MaxRejectedShare = 0.05;
+    private const double MaxRejectedShare = 0.05;
 
     public async Task<VerificationReport> Handle(CancellationToken ct = default)
     {
@@ -15,34 +15,37 @@ public sealed class VerifyIngestionHandler(IPlotEmbedder embedder, IIngestionRep
 
         if (status.LastImport is not { } import)
         {
-            checks.Add(new("Import has run", false, "No completed import. Run `import`."));
+            checks.Add(new VerificationCheck("Import has run", false, "No completed import. Run `import`."));
             return new VerificationReport(model.ToString(), checks);
         }
 
         var rejectedShare = import.Rejected / (double)Math.Max(import.Read, 1);
         checks.Add(
-            new(
+            new VerificationCheck(
                 "Import accounted for every row",
                 import.Loaded + import.Rejected <= import.Read && import.Read > 0,
                 $"read {import.Read:N0} = loaded {import.Loaded:N0} movies + rejected {import.Rejected:N0} rows + rows merged into co-productions ({import.Read - import.Loaded - import.Rejected:N0})"
             )
         );
+
         checks.Add(
-            new(
+            new VerificationCheck(
                 "Rejected rows within tolerance",
                 rejectedShare <= MaxRejectedShare,
                 $"{rejectedShare:P1} rejected (limit {MaxRejectedShare:P0}); see movie_rejects for run {import.RunId}"
             )
         );
+
         checks.Add(
-            new(
+            new VerificationCheck(
                 "Movies stored",
                 status.Movies >= import.Loaded,
                 $"{status.Movies:N0} movies in the database, last import loaded {import.Loaded:N0}"
             )
         );
+
         checks.Add(
-            new(
+            new VerificationCheck(
                 "Every movie embedded",
                 status.Pending == 0,
                 status.Pending == 0
@@ -50,8 +53,9 @@ public sealed class VerifyIngestionHandler(IPlotEmbedder embedder, IIngestionRep
                     : $"{status.Pending:N0} pending in {model}. Run `embed`."
             )
         );
+
         checks.Add(
-            new(
+            new VerificationCheck(
                 "Vector index exists",
                 indexStatus.Exists,
                 indexStatus.Exists
