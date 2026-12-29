@@ -9,7 +9,7 @@ public sealed record CompareSearchStrategies(
 );
 
 public sealed record StrategyResult(
-    string Strategy,
+    SearchStrategy Strategy,
     IReadOnlyList<SemanticMatch> Matches,
     TimeSpan Elapsed,
     string Notes

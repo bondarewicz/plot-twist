@@ -20,21 +20,23 @@ public sealed class CompareSearchStrategiesHandler(
 
         var embedding = await embedder.EmbedPlotDescription(query.Plot, ct);
 
-        var strategies = new List<StrategyResult> { await BruteForce(embedding, query.Top, ct) };
-        strategies.Add(
+        var strategies = new List<StrategyResult>
+        {
+            await BruteForce(embedding, query.Top, ct),
             await Search(
-                "indexed",
+                SearchStrategy.Indexed,
                 MovieCriteria.None,
                 "vector index in the store, no filters",
                 embedding,
                 query.Top,
                 ct
-            )
-        );
+            ),
+        };
+
         if (!query.Criteria.IsEmpty)
             strategies.Add(
                 await Search(
-                    "filtered",
+                    SearchStrategy.Filtered,
                     query.Criteria,
                     $"vector index + WHERE {query.Criteria}",
                     embedding,
@@ -65,7 +67,7 @@ public sealed class CompareSearchStrategiesHandler(
             .ToList();
 
         return new StrategyResult(
-            "brute-force",
+            SearchStrategy.BruteForce,
             matches,
             loaded + stopwatch.Elapsed,
             string.Create(
@@ -76,7 +78,7 @@ public sealed class CompareSearchStrategiesHandler(
     }
 
     private async Task<StrategyResult> Search(
-        string strategy,
+        SearchStrategy strategy,
         MovieCriteria criteria,
         string notes,
         Embedding embedding,

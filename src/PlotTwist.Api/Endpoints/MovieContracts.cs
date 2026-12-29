@@ -70,7 +70,7 @@ public sealed record Timings(double EmbeddingMs, double SemanticMs, double Lexic
 public sealed record CompareResponse(SearchQuery Query, IReadOnlyList<ComparisonStrategy> Strategies);
 
 public sealed record ComparisonStrategy(
-    string Strategy,
+    SearchStrategy Strategy,
     double ElapsedMs,
     string Notes,
     IReadOnlyList<SimilarMovie> Matches
